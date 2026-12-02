@@ -27,6 +27,32 @@ def _env_flag(name: str) -> bool:
     return os.environ.get(name, "0").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _fast_patch_embed(pe, x):
+    # Pure-PyTorch equivalent of MONAI PatchEmbeddingBlock (perceptron, 3D) with zero einops graph breaks
+    if pe.proj_type == "perceptron" and isinstance(pe.patch_embeddings, nn.Sequential) and len(pe.patch_embeddings) == 2 and x.ndim == 5:
+        b, c, H, W, D = x.shape
+        # Infer patch sizes from einops Rearrange axes_lengths
+        axes_len = getattr(pe.patch_embeddings[0], "axes_lengths", None)
+        if axes_len is not None and "p1" in axes_len and "p2" in axes_len and "p3" in axes_len:
+            p1, p2, p3 = axes_len["p1"], axes_len["p2"], axes_len["p3"]
+            h, w, d = H // p1, W // p2, D // p3
+            x = x.view(b, c, h, p1, w, p2, d, p3).permute(0, 2, 4, 6, 3, 5, 7, 1).reshape(b, h * w * d, p1 * p2 * p3 * c)
+            x = pe.patch_embeddings[1](x)
+            x = x + pe.position_embeddings
+            if pe.dropout.p > 0.0:
+                x = pe.dropout(x)
+            return x
+    return pe(x)
+
+
+def _bf16_layer_norm(ln: nn.LayerNorm, x: torch.Tensor) -> torch.Tensor:
+    # Keep internal LayerNorm stats in fp32 (PyTorch BF16 native_layer_norm accumulates in fp32)
+    # while keeping inputs/outputs in bf16 when x is bf16.
+    w = ln.weight.to(x.dtype) if ln.weight is not None else None
+    b = ln.bias.to(x.dtype) if ln.bias is not None else None
+    return F.layer_norm(x, ln.normalized_shape, w, b, ln.eps)
+
+
 def _sablock_sdpa_forward(self, x):
     if self.save_attn:
         output = self.input_rearrange(self.qkv(x))
@@ -138,7 +164,10 @@ class ViT(nn.Module):
                 for i in range(num_layers)
             ]
         )
-        if _env_flag("M3D_VIT_SDPA"):
+        self._vit_sdpa = _env_flag("M3D_VIT_SDPA")
+        self._vit_bf16_res = _env_flag("M3D_VIT_BF16_RESIDUAL")
+        self._vit_fast_pe = bool(os.environ.get("M3D_COMPILE_VIT", "").strip()) or self._vit_bf16_res
+        if self._vit_sdpa:
             for blk in self.blocks:
                 blk.attn.forward = types.MethodType(_sablock_sdpa_forward, blk.attn)
         self.norm = nn.LayerNorm(hidden_size)
@@ -149,9 +178,16 @@ class ViT(nn.Module):
             # else:
             #     self.classification_head = nn.Linear(hidden_size, num_classes)  # type: ignore
 
+    def _forward_block_bf16(self, blk, x):
+        h = _bf16_layer_norm(blk.norm1, x)
+        x = x + blk.attn(h)
+        h2 = _bf16_layer_norm(blk.norm2, x)
+        x = x + blk.mlp(h2)
+        return x
+
     def _forward_last_block_cls(self, blk, x):
         b, s, c = x.shape
-        h = blk.norm1(x)
+        h = _bf16_layer_norm(blk.norm1, x) if self._vit_bf16_res else blk.norm1(x)
         attn = blk.attn
         w = attn.qkv.weight
         bias = attn.qkv.bias
@@ -164,8 +200,14 @@ class ViT(nn.Module):
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
         drop_p = attn.drop_weights.p if attn.training else 0.0
-        if _env_flag("M3D_VIT_SDPA") and not attn.save_attn:
-            attn_out = F.scaled_dot_product_attention(q, k, v, dropout_p=drop_p, scale=attn.scale)
+        if self._vit_sdpa and not attn.save_attn:
+            # S_q == 1: explicit matmul + fp32 softmax avoids a PyTorch 2.8 Inductor backward bug
+            # in compiled SDPA for S_q=1 and is faster than split-KV FlashAttention.
+            scores = torch.matmul(q, k.transpose(-2, -1)) * attn.scale
+            probs = scores.softmax(dim=-1, dtype=torch.float32).to(v.dtype)
+            if drop_p > 0.0:
+                probs = F.dropout(probs, p=drop_p, training=True)
+            attn_out = torch.matmul(probs, v)
         else:
             att_mat = (torch.einsum("blxd,blyd->blxy", q, k) * attn.scale).softmax(dim=-1)
             att_mat = attn.drop_weights(att_mat)
@@ -175,25 +217,38 @@ class ViT(nn.Module):
         if attn.drop_output.p > 0.0:
             attn_out = attn.drop_output(attn_out)
         cls_x = x[:, :1, :] + attn_out
-        cls_x = cls_x + blk.mlp(blk.norm2(cls_x))
+        h2 = _bf16_layer_norm(blk.norm2, cls_x) if self._vit_bf16_res else blk.norm2(cls_x)
+        cls_x = cls_x + blk.mlp(h2)
         return cls_x
 
     def forward(self, x, cls_only: bool = False):
-        x = self.patch_embedding(x)
+        if self._vit_fast_pe:
+            x = _fast_patch_embed(self.patch_embedding, x)
+        else:
+            x = self.patch_embedding(x)
+        if self._vit_bf16_res and torch.is_autocast_enabled("cuda"):
+            x = x.to(torch.get_autocast_dtype("cuda"))
         if hasattr(self, "cls_token"):
-            cls_token = self.cls_token.expand(x.shape[0], -1, -1)
+            cls_token = self.cls_token.to(x.dtype) if self._vit_bf16_res else self.cls_token
+            cls_token = cls_token.expand(x.shape[0], -1, -1)
             x = torch.cat((cls_token, x), dim=1)
         if cls_only and len(self.blocks) > 0:
-            for blk in self.blocks[:-1]:
-                x = blk(x)
-            x = self._forward_last_block_cls(self.blocks[-1], x)
-            x = self.norm(x)
+            if self._vit_bf16_res:
+                for blk in self.blocks[:-1]:
+                    x = self._forward_block_bf16(blk, x)
+                x = self._forward_last_block_cls(self.blocks[-1], x)
+                x = _bf16_layer_norm(self.norm, x)
+            else:
+                for blk in self.blocks[:-1]:
+                    x = blk(x)
+                x = self._forward_last_block_cls(self.blocks[-1], x)
+                x = self.norm(x)
             return x, []
         hidden_states_out = []
         for blk in self.blocks:
-            x = blk(x)
+            x = self._forward_block_bf16(blk, x) if self._vit_bf16_res else blk(x)
             hidden_states_out.append(x)
-        x = self.norm(x)
+        x = _bf16_layer_norm(self.norm, x) if self._vit_bf16_res else self.norm(x)
         # if hasattr(self, "classification_head"):
         #     x = self.classification_head(x[:, 0])
         return x, hidden_states_out

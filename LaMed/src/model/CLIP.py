@@ -3,6 +3,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.nn.attention import SDPBackend, sdpa_kernel
 from transformers import PreTrainedModel, PretrainedConfig, BertModel, AutoConfig, AutoModel
 from LaMed.src.model.multimodal_encoder.vit import ViT
 from LaMed.src.utils.dist_utils import gather_features
@@ -10,6 +11,81 @@ from LaMed.src.utils.dist_utils import gather_features
 
 def _env_flag(name: str) -> bool:
     return os.environ.get(name, "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _bert_ln(x, w, b, eps: float, bf16_res: bool):
+    if bf16_res:
+        return F.layer_norm(x, (x.shape[-1],), w.to(x.dtype), b.to(x.dtype), eps)
+    return F.layer_norm(x, (x.shape[-1],), w, b, eps)
+
+
+def _bert_emb_pre_drop(input_ids, word_w, tok_type_w0, pos_w, ln_w, ln_b, eps: float, bf16_res: bool):
+    bsz, seq_len = input_ids.shape
+    h = F.embedding(input_ids, word_w) + tok_type_w0 + pos_w[:seq_len]
+    if bf16_res and torch.is_autocast_enabled("cuda"):
+        h = h.to(torch.get_autocast_dtype("cuda"))
+    return _bert_ln(h, ln_w, ln_b, eps, bf16_res)
+
+
+def _bert_qkv_proj(h, wq, bq, wk, bk, wv, bv, num_heads: int, head_dim: int):
+    bsz, seq_len, _ = h.shape
+    w_qkv = torch.cat((wq, wk, wv), dim=0)
+    b_qkv = torch.cat((bq, bk, bv), dim=0)
+    qkv = F.linear(h, w_qkv, b_qkv).view(bsz, seq_len, 3, num_heads, head_dim)
+    q, k, v = qkv.unbind(dim=2)
+    return q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
+
+
+def _bert_out_proj(attn_out, w, b):
+    bsz, num_heads, seq_len, head_dim = attn_out.shape
+    x = attn_out.transpose(1, 2).reshape(bsz, seq_len, num_heads * head_dim)
+    return F.linear(x, w, b)
+
+
+def _bert_ln_ffn(attn_drop, residual, ln_w, ln_b, eps: float, w1, b1, w2, b2, bf16_res: bool):
+    if bf16_res:
+        attn_out = _bert_ln(attn_drop + residual, ln_w, ln_b, eps, True)
+    else:
+        attn_out = _bert_ln(attn_drop + residual, ln_w, ln_b, eps, False)
+    inter = F.gelu(F.linear(attn_out, w1, b1))
+    ffn_out = F.linear(inter, w2, b2)
+    return attn_out, ffn_out
+
+
+def _bert_res_ln(x, residual, ln_w, ln_b, eps: float, bf16_res: bool):
+    return _bert_ln(x + residual, ln_w, ln_b, eps, bf16_res)
+
+
+def _bert_last_cls_head(x_drop, residual, ln_w, ln_b, eps: float, proj_w, proj_b, bf16_res: bool):
+    cls = _bert_ln(x_drop[:, 0] + residual[:, 0], ln_w, ln_b, eps, bf16_res)
+    feats = F.linear(cls, proj_w, proj_b)
+    return F.normalize(feats, dim=-1)
+
+
+_COMPILED_BERT_OPS = {}
+
+
+def _get_bert_ops(compile_mode: str):
+    if not compile_mode:
+        return (
+            _bert_emb_pre_drop,
+            _bert_qkv_proj,
+            _bert_out_proj,
+            _bert_ln_ffn,
+            _bert_res_ln,
+            _bert_last_cls_head,
+        )
+    if compile_mode not in _COMPILED_BERT_OPS:
+        kw = {} if compile_mode in ("1", "true", "yes", "on", "default") else {"mode": compile_mode}
+        _COMPILED_BERT_OPS[compile_mode] = (
+            torch.compile(_bert_emb_pre_drop, **kw),
+            torch.compile(_bert_qkv_proj, **kw),
+            torch.compile(_bert_out_proj, **kw),
+            torch.compile(_bert_ln_ffn, **kw),
+            torch.compile(_bert_res_ln, **kw),
+            torch.compile(_bert_last_cls_head, **kw),
+        )
+    return _COMPILED_BERT_OPS[compile_mode]
 
 
 class M3DCLIPConfig(PretrainedConfig):
@@ -84,6 +160,11 @@ class M3DCLIP(PreTrainedModel):
         self.gather_loss = config.gather_loss
 
         self._use_cls_prune = _env_flag("M3D_CLS_PRUNE")
+        self._use_bert_fast = _env_flag("M3D_BERT_FAST")
+        self._bert_bf16_res = _env_flag("M3D_BERT_BF16_RESIDUAL")
+        self._compile_vit_mode = os.environ.get("M3D_COMPILE_VIT", "").strip()
+        self._compile_bert_mode = os.environ.get("M3D_COMPILE_BERT_REGIONS", "").strip()
+        self._compiled_vit_fn = None
 
     def encode_image(self, image):
         image_feats, _ = self.vision_encoder(image)
@@ -99,25 +180,107 @@ class M3DCLIP(PreTrainedModel):
 
         return text_feats
 
-    def _encode_image_cls(self, image):
+    def _encode_image_cls_impl(self, image):
         image_feats, _ = self.vision_encoder(image, cls_only=True)
         image_feats = self.mm_vision_proj(image_feats[:, 0])
         image_feats = F.normalize(image_feats, dim=-1)
         return image_feats
 
+    def _encode_image_cls(self, image):
+        if self._compile_vit_mode:
+            if self._compiled_vit_fn is None:
+                kw = {} if self._compile_vit_mode in ("1", "true", "yes", "on", "default") else {"mode": self._compile_vit_mode}
+                self._compiled_vit_fn = torch.compile(self._encode_image_cls_impl, **kw)
+            return self._compiled_vit_fn(image)
+        return self._encode_image_cls_impl(image)
+
     def _encode_text_cls(self, input_ids, attention_mask):
         bert = self.language_encoder
         input_shape = input_ids.size()
         extended_mask = bert.get_extended_attention_mask(attention_mask, input_shape)
-        hidden = bert.embeddings(input_ids=input_ids)
-        for layer in bert.encoder.layer:
-            hidden = layer(hidden, attention_mask=extended_mask)[0]
-        cls_out = hidden[:, 0]
-        text_feats = self.mm_language_proj(cls_out)
-        text_feats = F.normalize(text_feats, dim=-1)
-        return text_feats
+        if not self._use_bert_fast:
+            hidden = bert.embeddings(input_ids=input_ids)
+            for layer in bert.encoder.layer:
+                hidden = layer(hidden, attention_mask=extended_mask)[0]
+            cls_out = hidden[:, 0]
+            text_feats = self.mm_language_proj(cls_out)
+            text_feats = F.normalize(text_feats, dim=-1)
+            return text_feats
+
+        emb_op, qkv_op, out_op, ln_ffn_op, res_ln_op, last_cls_op = _get_bert_ops(self._compile_bert_mode)
+        bf16_res = self._bert_bf16_res
+        emb = bert.embeddings
+        hidden = emb_op(
+            input_ids,
+            emb.word_embeddings.weight,
+            emb.token_type_embeddings.weight[0],
+            emb.position_embeddings.weight,
+            emb.LayerNorm.weight,
+            emb.LayerNorm.bias,
+            emb.LayerNorm.eps,
+            bf16_res,
+        )
+        hidden = emb.dropout(hidden)
+
+        use_cudnn_sdp = (
+            hidden.is_cuda
+            and not torch.are_deterministic_algorithms_enabled()
+            and torch.is_autocast_enabled("cuda")
+        )
+        if use_cudnn_sdp:
+            extended_mask = extended_mask.to(torch.get_autocast_dtype("cuda"))
+
+        layers = bert.encoder.layer
+        n_layers = len(layers)
+        for idx, layer in enumerate(layers):
+            sa = layer.attention.self
+            so = layer.attention.output
+            inter = layer.intermediate
+            out_mod = layer.output
+
+            q, k, v = qkv_op(
+                hidden,
+                sa.query.weight, sa.query.bias,
+                sa.key.weight, sa.key.bias,
+                sa.value.weight, sa.value.bias,
+                sa.num_attention_heads, sa.attention_head_size,
+            )
+            drop_p = sa.dropout_prob if sa.training else 0.0
+            if use_cudnn_sdp:
+                with sdpa_kernel([SDPBackend.CUDNN_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]):
+                    attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=extended_mask, dropout_p=drop_p)
+            else:
+                attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=extended_mask, dropout_p=drop_p)
+
+            attn_out = out_op(attn_out, so.dense.weight, so.dense.bias)
+            attn_out = so.dropout(attn_out)
+
+            attn_ln, ffn_out = ln_ffn_op(
+                attn_out, hidden,
+                so.LayerNorm.weight, so.LayerNorm.bias, so.LayerNorm.eps,
+                inter.dense.weight, inter.dense.bias,
+                out_mod.dense.weight, out_mod.dense.bias,
+                bf16_res,
+            )
+            ffn_out = out_mod.dropout(ffn_out)
+
+            if idx < n_layers - 1:
+                hidden = res_ln_op(
+                    ffn_out, attn_ln,
+                    out_mod.LayerNorm.weight, out_mod.LayerNorm.bias, out_mod.LayerNorm.eps,
+                    bf16_res,
+                )
+            else:
+                return last_cls_op(
+                    ffn_out, attn_ln,
+                    out_mod.LayerNorm.weight, out_mod.LayerNorm.bias, out_mod.LayerNorm.eps,
+                    self.mm_language_proj.weight, self.mm_language_proj.bias,
+                    bf16_res,
+                )
 
     def forward(self, images, input_ids, attention_mask, labels, **kwargs):
+        if self._compile_vit_mode == "reduce-overhead" or self._compile_bert_mode == "reduce-overhead":
+            torch.compiler.cudagraph_mark_step_begin()
         if self._use_cls_prune:
             image_features = self._encode_image_cls(images)
             text_features = self._encode_text_cls(input_ids, attention_mask)
