@@ -12,12 +12,47 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import os
+import types
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from monai.networks.blocks.patchembedding import PatchEmbeddingBlock
 from monai.networks.blocks.transformerblock import TransformerBlock
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _sablock_sdpa_forward(self, x):
+    if self.save_attn:
+        output = self.input_rearrange(self.qkv(x))
+        q, k, v = output[0], output[1], output[2]
+        att_mat = (torch.einsum("blxd,blyd->blxy", q, k) * self.scale).softmax(dim=-1)
+        self.att_mat = att_mat.detach()
+        att_mat = self.drop_weights(att_mat)
+        x = torch.einsum("bhxy,bhyd->bhxd", att_mat, v)
+        x = self.out_rearrange(x)
+        x = self.out_proj(x)
+        x = self.drop_output(x)
+        return x
+
+    b, s, _ = x.shape
+    qkv = self.qkv(x).view(b, s, 3, self.num_heads, self.dim_head)
+    q, k, v = qkv.unbind(dim=2)
+    q = q.transpose(1, 2)
+    k = k.transpose(1, 2)
+    v = v.transpose(1, 2)
+    drop_p = self.drop_weights.p if self.training else 0.0
+    x = F.scaled_dot_product_attention(q, k, v, dropout_p=drop_p, scale=self.scale)
+    x = x.transpose(1, 2).reshape(b, s, self.inner_dim)
+    x = self.out_proj(x)
+    if self.drop_output.p > 0.0:
+        x = self.drop_output(x)
+    return x
 
 class ViT(nn.Module):
     """
@@ -103,6 +138,9 @@ class ViT(nn.Module):
                 for i in range(num_layers)
             ]
         )
+        if _env_flag("M3D_VIT_SDPA"):
+            for blk in self.blocks:
+                blk.attn.forward = types.MethodType(_sablock_sdpa_forward, blk.attn)
         self.norm = nn.LayerNorm(hidden_size)
         if self.classification:
             self.cls_token = nn.Parameter(torch.zeros(1, 1, hidden_size))
