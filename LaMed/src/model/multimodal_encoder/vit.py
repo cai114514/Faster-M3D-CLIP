@@ -149,11 +149,46 @@ class ViT(nn.Module):
             # else:
             #     self.classification_head = nn.Linear(hidden_size, num_classes)  # type: ignore
 
-    def forward(self, x):
+    def _forward_last_block_cls(self, blk, x):
+        b, s, c = x.shape
+        h = blk.norm1(x)
+        attn = blk.attn
+        w = attn.qkv.weight
+        bias = attn.qkv.bias
+        inner = attn.inner_dim
+        h_cls = h[:, :1, :]
+        q = F.linear(h_cls, w[:inner], bias[:inner] if bias is not None else None)
+        kv = F.linear(h, w[inner:], bias[inner:] if bias is not None else None)
+        q = q.view(b, 1, attn.num_heads, attn.dim_head).transpose(1, 2)
+        k, v = kv.view(b, s, 2, attn.num_heads, attn.dim_head).unbind(dim=2)
+        k = k.transpose(1, 2)
+        v = v.transpose(1, 2)
+        drop_p = attn.drop_weights.p if attn.training else 0.0
+        if _env_flag("M3D_VIT_SDPA") and not attn.save_attn:
+            attn_out = F.scaled_dot_product_attention(q, k, v, dropout_p=drop_p, scale=attn.scale)
+        else:
+            att_mat = (torch.einsum("blxd,blyd->blxy", q, k) * attn.scale).softmax(dim=-1)
+            att_mat = attn.drop_weights(att_mat)
+            attn_out = torch.einsum("bhxy,bhyd->bhxd", att_mat, v)
+        attn_out = attn_out.transpose(1, 2).reshape(b, 1, inner)
+        attn_out = attn.out_proj(attn_out)
+        if attn.drop_output.p > 0.0:
+            attn_out = attn.drop_output(attn_out)
+        cls_x = x[:, :1, :] + attn_out
+        cls_x = cls_x + blk.mlp(blk.norm2(cls_x))
+        return cls_x
+
+    def forward(self, x, cls_only: bool = False):
         x = self.patch_embedding(x)
         if hasattr(self, "cls_token"):
             cls_token = self.cls_token.expand(x.shape[0], -1, -1)
             x = torch.cat((cls_token, x), dim=1)
+        if cls_only and len(self.blocks) > 0:
+            for blk in self.blocks[:-1]:
+                x = blk(x)
+            x = self._forward_last_block_cls(self.blocks[-1], x)
+            x = self.norm(x)
+            return x, []
         hidden_states_out = []
         for blk in self.blocks:
             x = blk(x)

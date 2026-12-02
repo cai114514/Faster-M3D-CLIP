@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import torch
 import torch.nn as nn
@@ -5,6 +6,10 @@ import torch.nn.functional as F
 from transformers import PreTrainedModel, PretrainedConfig, BertModel, AutoConfig, AutoModel
 from LaMed.src.model.multimodal_encoder.vit import ViT
 from LaMed.src.utils.dist_utils import gather_features
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "0").strip().lower() in ("1", "true", "yes", "on")
 
 
 class M3DCLIPConfig(PretrainedConfig):
@@ -78,6 +83,8 @@ class M3DCLIP(PreTrainedModel):
         self.local_loss = config.local_loss
         self.gather_loss = config.gather_loss
 
+        self._use_cls_prune = _env_flag("M3D_CLS_PRUNE")
+
     def encode_image(self, image):
         image_feats, _ = self.vision_encoder(image)
         image_feats = self.mm_vision_proj(image_feats)
@@ -92,10 +99,31 @@ class M3DCLIP(PreTrainedModel):
 
         return text_feats
 
+    def _encode_image_cls(self, image):
+        image_feats, _ = self.vision_encoder(image, cls_only=True)
+        image_feats = self.mm_vision_proj(image_feats[:, 0])
+        image_feats = F.normalize(image_feats, dim=-1)
+        return image_feats
+
+    def _encode_text_cls(self, input_ids, attention_mask):
+        bert = self.language_encoder
+        input_shape = input_ids.size()
+        extended_mask = bert.get_extended_attention_mask(attention_mask, input_shape)
+        hidden = bert.embeddings(input_ids=input_ids)
+        for layer in bert.encoder.layer:
+            hidden = layer(hidden, attention_mask=extended_mask)[0]
+        cls_out = hidden[:, 0]
+        text_feats = self.mm_language_proj(cls_out)
+        text_feats = F.normalize(text_feats, dim=-1)
+        return text_feats
 
     def forward(self, images, input_ids, attention_mask, labels, **kwargs):
-        image_features = self.encode_image(images)[:, 0]
-        text_features = self.encode_text(input_ids, attention_mask)[:, 0]
+        if self._use_cls_prune:
+            image_features = self._encode_image_cls(images)
+            text_features = self._encode_text_cls(input_ids, attention_mask)
+        else:
+            image_features = self.encode_image(images)[:, 0]
+            text_features = self.encode_text(input_ids, attention_mask)[:, 0]
 
         if self.gather_loss:
             all_image_features, all_text_features = gather_features(image_features, text_features)
