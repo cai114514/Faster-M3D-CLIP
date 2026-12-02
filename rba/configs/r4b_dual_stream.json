@@ -1,0 +1,14 @@
+{
+  "environment": {
+    "M3D_VIT_SDPA": "1",
+    "M3D_CLS_PRUNE": "1",
+    "M3D_COMPILE_VIT": "reduce-overhead",
+    "M3D_BERT_FAST": "1",
+    "M3D_BERT_CUDNN": "1",
+    "M3D_BERT_FUSED_LN_QKV": "1",
+    "M3D_DUAL_STREAM": "1",
+    "M3D_COMPILE_BERT_REGIONS": "default",
+    "M3D_VIT_BF16_RESIDUAL": "1",
+    "M3D_BERT_BF16_RESIDUAL": "1"
+  }
+}

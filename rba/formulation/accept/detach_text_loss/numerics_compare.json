@@ -1,0 +1,71 @@
+{
+ "status": "ERROR",
+ "thresholds_sha256": "d8933a1dd18bdba72c00c430562ff288868d1fca37202bbd6a939a88e98d825c",
+ "errors": [
+  {
+   "where": "train_2step r0 s0",
+   "missing": [
+    "grad/adamw#0/network.language_encoder.embeddings.LayerNorm.bias",
+    "grad/adamw#0/network.language_encoder.embeddings.LayerNorm.weight",
+    "grad/adamw#0/network.language_encoder.embeddings.position_embeddings.weight",
+    "grad/adamw#0/network.language_encoder.embeddings.token_type_embeddings.weight",
+    "grad/adamw#0/network.language_encoder.embeddings.word_embeddings.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.dense.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.dense.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.key.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.key.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.query.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.query.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.value.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.value.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.intermediate.dense.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.intermediate.dense.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.output.LayerNorm.bias",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.output.LayerNorm.weight",
+    "grad/adamw#0/network.language_encoder.encoder.layer.0.output.dense.bias"
+   ],
+   "unexpected": []
+  },
+  {
+   "where": "train_2step r0 s1",
+   "missing": [
+    "grad/adamw#1/network.language_encoder.embeddings.LayerNorm.bias",
+    "grad/adamw#1/network.language_encoder.embeddings.LayerNorm.weight",
+    "grad/adamw#1/network.language_encoder.embeddings.position_embeddings.weight",
+    "grad/adamw#1/network.language_encoder.embeddings.token_type_embeddings.weight",
+    "grad/adamw#1/network.language_encoder.embeddings.word_embeddings.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.dense.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.dense.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.key.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.key.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.query.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.query.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.value.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.value.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.intermediate.dense.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.intermediate.dense.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.output.LayerNorm.bias",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.output.LayerNorm.weight",
+    "grad/adamw#1/network.language_encoder.encoder.layer.0.output.dense.bias"
+   ],
+   "unexpected": []
+  }
+ ],
+ "exact_failures": [],
+ "violations": [],
+ "arbitration": [],
+ "unresolved": [],
+ "excluded": {},
+ "dtype_changes": [],
+ "precision_mode_changes": [],
+ "checked": 0,
+ "bitwise_identical": 0,
+ "closest": [],
+ "traced_only_cases": [],
+ "bitwise_trusted": true,
+ "measured_tier": "N0"
+}

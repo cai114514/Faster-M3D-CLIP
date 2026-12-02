@@ -1,0 +1,31 @@
+{
+ "steps": 40,
+ "seeds": [101, 102, 104, 105, 106, 107],
+ "endpoints": [
+  {
+   "name": "mean_step_delta_step0",
+   "loss": "mean_step_delta",
+   "steps": [0, 1]
+  },
+  {
+   "name": "loss_early",
+   "loss": "loss",
+   "steps": [5, 25]
+  },
+  {
+   "name": "loss_late",
+   "loss": "loss",
+   "steps": [20, 40]
+  },
+  {
+   "name": "step_delta_norm_late",
+   "loss": "step_delta_norm",
+   "steps": [25, 40]
+  },
+  {
+   "name": "param_shift_late",
+   "loss": "param_shift",
+   "steps": [30, 40]
+  }
+ ]
+}

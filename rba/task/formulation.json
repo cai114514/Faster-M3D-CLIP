@@ -1,0 +1,24 @@
+{
+ "inputs": {
+  "$ASSETS/data/M3D_Cap/M3D_Cap_subset.json": {
+   "kind": "sha256",
+   "size": 216640,
+   "sha256": "52f1662f1eddaac3f7d385bb1202275f781f75818606036057f0f5a333f6f5c7"
+  },
+  "$ASSETS/data/M3D_Cap_npy/ct_quizze": {
+   "kind": "dir_manifest",
+   "sha256": "0248624dd7d150e2bd169a19b400a41a25345b0c6bf30110be413233cb9593a4"
+  },
+  "$ASSETS/models/bert-base-uncased/model.safetensors": {
+   "kind": "sha256",
+   "size": 440449768,
+   "sha256": "68d45e234eb4a928074dfd868cead0219ab85354cc53d20e772753c6bb9169d3"
+  },
+  "$ASSETS/models/bert-base-uncased/config.json": {
+   "kind": "sha256",
+   "size": 570,
+   "sha256": "7160e1553ad2ca51d8c1cb066be533db31826e12d173824c1bb0cb1a4f187d20"
+  }
+ },
+ "reference_commit": "63e72005a2304eda74579870239bfc7b04b0edae"
+}

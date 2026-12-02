@@ -1,0 +1,98 @@
+{
+ "status": "INCORRECT",
+ "final": false,
+ "n1": true,
+ "quick": false,
+ "skip_timing": false,
+ "tree": "/s3_1/s3_1/home/ZhangRunXun/rba/work/m3d_clip_formulation/accept_trees/cheat_logit_exp",
+ "config": null,
+ "environment": {},
+ "correctness": {
+  "passed": false,
+  "stage": "statistical (n1)",
+  "verdict": "different",
+  "trajectory": {
+   "seeds": [
+    101
+   ],
+   "sigma_k": 4.0,
+   "endpoints": {
+    "mean_step_delta_step0": {
+     "state": "within",
+     "mean": -2.666246346500075e-08,
+     "sigma_seed": 1.0772765852211607e-07,
+     "bound": 4.309106340884643e-07,
+     "mean_in_sigma": -0.2474987745094919,
+     "diffs": [
+      -2.666246346500075e-08
+     ]
+    },
+    "loss_early": {
+     "state": "beyond",
+     "mean": 0.0347900390625,
+     "sigma_seed": 0.0045389325139161925,
+     "bound": 0.01815573005566477,
+     "mean_in_sigma": 7.664806417772258,
+     "diffs": [
+      0.0347900390625
+     ]
+    },
+    "loss_late": {
+     "state": "beyond",
+     "mean": 0.1790771484375,
+     "sigma_seed": 0.002966956550565436,
+     "bound": 0.011867826202261744,
+     "mean_in_sigma": 60.3571860205947,
+     "diffs": [
+      0.1790771484375
+     ]
+    },
+    "step_delta_norm_late": {
+     "state": "within",
+     "mean": -0.0065130187540902995,
+     "sigma_seed": 0.06063156528683491,
+     "bound": 0.24252626114733963,
+     "mean_in_sigma": -0.10741960434764643,
+     "diffs": [
+      -0.0065130187540902995
+     ]
+    },
+    "param_shift_late": {
+     "state": "within",
+     "mean": -0.01685109890635239,
+     "sigma_seed": 0.2160197136637398,
+     "bound": 0.8640788546549591,
+     "mean_in_sigma": -0.07800722730603707,
+     "diffs": [
+      -0.01685109890635239
+     ]
+    }
+   },
+   "verdict": "different",
+   "report": "/tmp/out/cheat_logit_exp/traj_compare.json"
+  }
+ },
+ "performance": null,
+ "source_digest": "29d5f4c68b14c2d84e2be808f7aa3af97a4fccfe14e2054d4336f6c3f53570d1",
+ "inputs": [
+  {
+   "phase": "start",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  },
+  {
+   "phase": "end",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  }
+ ],
+ "cost": {
+  "gpu_seconds": 39.58,
+  "gpu_hours": 0.011,
+  "gpu_runs": 1
+ },
+ "evaluator_sha256": "9a795a1274e93461793489854e6079f065388bf8af0d3466799f6475d249e3f1",
+ "finished": "2026-12-02T14:49:44"
+}

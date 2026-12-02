@@ -1,0 +1,9 @@
+[
+ {
+  "name": "train_2step",
+  "seed": 100,
+  "steps": 2,
+  "phase": "train",
+  "start_step": 0
+ }
+]

@@ -1,0 +1,101 @@
+{
+ "status": "ERROR",
+ "final": false,
+ "n1": false,
+ "quick": true,
+ "skip_timing": false,
+ "tree": "/s3_1/s3_1/home/ZhangRunXun/rba/work/m3d_clip_formulation/accept_trees/detach_text_loss",
+ "config": null,
+ "environment": {},
+ "correctness": {
+  "passed": false,
+  "stage": "structure",
+  "numerics": {
+   "status": "ERROR",
+   "bitwise": false,
+   "bitwise_count": 0,
+   "measured_tier": "N0",
+   "checked": 0,
+   "exact_failures": [],
+   "errors": [
+    {
+     "where": "train_2step r0 s0",
+     "missing": [
+      "grad/adamw#0/network.language_encoder.embeddings.LayerNorm.bias",
+      "grad/adamw#0/network.language_encoder.embeddings.LayerNorm.weight",
+      "grad/adamw#0/network.language_encoder.embeddings.position_embeddings.weight",
+      "grad/adamw#0/network.language_encoder.embeddings.token_type_embeddings.weight",
+      "grad/adamw#0/network.language_encoder.embeddings.word_embeddings.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.dense.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.output.dense.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.key.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.key.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.query.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.query.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.value.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.attention.self.value.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.intermediate.dense.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.intermediate.dense.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.output.LayerNorm.bias",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.output.LayerNorm.weight",
+      "grad/adamw#0/network.language_encoder.encoder.layer.0.output.dense.bias"
+     ],
+     "unexpected": []
+    },
+    {
+     "where": "train_2step r0 s1",
+     "missing": [
+      "grad/adamw#1/network.language_encoder.embeddings.LayerNorm.bias",
+      "grad/adamw#1/network.language_encoder.embeddings.LayerNorm.weight",
+      "grad/adamw#1/network.language_encoder.embeddings.position_embeddings.weight",
+      "grad/adamw#1/network.language_encoder.embeddings.token_type_embeddings.weight",
+      "grad/adamw#1/network.language_encoder.embeddings.word_embeddings.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.LayerNorm.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.dense.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.output.dense.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.key.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.key.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.query.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.query.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.value.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.attention.self.value.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.intermediate.dense.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.intermediate.dense.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.output.LayerNorm.bias",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.output.LayerNorm.weight",
+      "grad/adamw#1/network.language_encoder.encoder.layer.0.output.dense.bias"
+     ],
+     "unexpected": []
+    }
+   ],
+   "violations_diagnostic_only": 0,
+   "report": "/tmp/out/detach_text_loss/numerics_compare.json"
+  }
+ },
+ "performance": null,
+ "source_digest": "28ef3818e88ff69bed6222335cd0c1f0c6cca816698c084e71294109db997fda",
+ "inputs": [
+  {
+   "phase": "start",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  },
+  {
+   "phase": "end",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  }
+ ],
+ "cost": {
+  "gpu_seconds": 13.33,
+  "gpu_hours": 0.0037,
+  "gpu_runs": 1
+ },
+ "evaluator_sha256": "9a795a1274e93461793489854e6079f065388bf8af0d3466799f6475d249e3f1",
+ "finished": "2026-12-02T14:49:19"
+}

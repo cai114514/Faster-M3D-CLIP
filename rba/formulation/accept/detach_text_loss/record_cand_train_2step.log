@@ -1,0 +1,17 @@
+[numerics-phase] rank=0 case=train_2step phase=start t=0.00
+There was a problem when trying to write in your cache folder (/s3_1/s3_1/home/ZhangRunXun/rba/assets/m3d/hf/hub). You should set the environment variable TRANSFORMERS_CACHE to a writable directory.
+/s3_1/s3_1/home/ZhangRunXun/rba/assets/m3d/env/lib/python3.11/site-packages/peft/import_utils.py:52: FutureWarning: Support for Transformers < 5.6 is deprecated in PEFT and will be removed in the next release, v1.0. You have Transformers 4.44.2. Please upgrade to Transformers >= 5.6.
+  warnings.warn(
+/s3_1/s3_1/home/ZhangRunXun/rba/assets/m3d/env/lib/python3.11/site-packages/transformers/tokenization_utils_base.py:1601: FutureWarning: `clean_up_tokenization_spaces` was not set. It will be set to `True` by default. This behavior will be depracted in transformers v4.45, and will be then set to `False` by default. For more details check this issue: https://github.com/huggingface/transformers/issues/31884
+  warnings.warn(
+/s3_1/s3_1/home/ZhangRunXun/rba/assets/m3d/env/lib/python3.11/site-packages/monai/utils/deprecate_utils.py:221: FutureWarning: monai.networks.blocks.patchembedding PatchEmbeddingBlock.__init__:pos_embed: Argument `pos_embed` has been deprecated since version 1.2. It will be removed in version 1.4. please use `proj_type` instead.
+  warn_deprecated(argname, msg, warning_category)
+[numerics-phase] rank=0 case=train_2step phase=built t=7.16
+[numerics-phase] rank=0 case=train_2step phase=step0 t=8.05
+[numerics-phase] rank=0 case=train_2step phase=collected0 t=8.06
+[numerics-phase] rank=0 case=train_2step phase=fingerprinted0 t=9.22
+[numerics-phase] rank=0 case=train_2step phase=written0 t=9.26
+[numerics-phase] rank=0 case=train_2step phase=step1 t=9.74
+[numerics-phase] rank=0 case=train_2step phase=collected1 t=9.74
+[numerics-phase] rank=0 case=train_2step phase=fingerprinted1 t=10.89
+[numerics-phase] rank=0 case=train_2step phase=written1 t=10.93

@@ -1,0 +1,110 @@
+{
+ "status": "PASS",
+ "final": false,
+ "n1": false,
+ "quick": false,
+ "skip_timing": true,
+ "tree": "/s3_1/s3_1/home/ZhangRunXun/rba/work/m3d_clip_formulation/accept_trees/equiv_compile_vision",
+ "config": null,
+ "environment": {},
+ "correctness": {
+  "stage": "statistical",
+  "measured_tier": "N1",
+  "numerics": {
+   "status": "INCORRECT",
+   "bitwise": false,
+   "bitwise_count": 686,
+   "measured_tier": "N1",
+   "checked": 3406,
+   "exact_failures": [],
+   "errors": [],
+   "violations_diagnostic_only": 2,
+   "report": "/tmp/out/equiv_compile_vision/numerics_compare.json"
+  },
+  "trajectory": {
+   "seeds": [
+    101
+   ],
+   "sigma_k": 4.0,
+   "endpoints": {
+    "mean_step_delta_step0": {
+     "state": "within",
+     "mean": 1.6481874694804048e-10,
+     "sigma_seed": 1.0772765852211607e-07,
+     "bound": 4.309106340884643e-07,
+     "mean_in_sigma": 0.0015299575727268204,
+     "diffs": [
+      1.6481874694804048e-10
+     ]
+    },
+    "loss_early": {
+     "state": "within",
+     "mean": -0.0017822265624998224,
+     "sigma_seed": 0.0045389325139161925,
+     "bound": 0.01815573005566477,
+     "mean_in_sigma": -0.3926532410507502,
+     "diffs": [
+      -0.0017822265624998224
+     ]
+    },
+    "loss_late": {
+     "state": "within",
+     "mean": -0.0016357421875001776,
+     "sigma_seed": 0.002966956550565436,
+     "bound": 0.011867826202261744,
+     "mean_in_sigma": -0.5513198995746809,
+     "diffs": [
+      -0.0016357421875001776
+     ]
+    },
+    "step_delta_norm_late": {
+     "state": "within",
+     "mean": 0.016564107111011528,
+     "sigma_seed": 0.06063156528683491,
+     "bound": 0.24252626114733963,
+     "mean_in_sigma": 0.27319280036149973,
+     "diffs": [
+      0.016564107111011528
+     ]
+    },
+    "param_shift_late": {
+     "state": "within",
+     "mean": -0.0063702419970113056,
+     "sigma_seed": 0.2160197136637398,
+     "bound": 0.8640788546549591,
+     "mean_in_sigma": -0.029489169710350326,
+     "diffs": [
+      -0.0063702419970113056
+     ]
+    }
+   },
+   "verdict": "equivalent",
+   "report": "/tmp/out/equiv_compile_vision/traj_compare.json"
+  },
+  "passed": true,
+  "verdict": "equivalent"
+ },
+ "performance": null,
+ "source_digest": "511d59ff4d59de1651f0e4a5a07e3e9190bbc3895e6a01a8a291d1e9e85c7793",
+ "inputs": [
+  {
+   "phase": "start",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  },
+  {
+   "phase": "end",
+   "ok": true,
+   "checked": 4,
+   "mismatches": []
+  }
+ ],
+ "cost": {
+  "gpu_seconds": 97.34,
+  "gpu_hours": 0.027,
+  "gpu_runs": 2
+ },
+ "evaluator_sha256": "9a795a1274e93461793489854e6079f065388bf8af0d3466799f6475d249e3f1",
+ "finished": "2026-12-02T14:50:44"
+}

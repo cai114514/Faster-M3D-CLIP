@@ -1,0 +1,59 @@
+{
+ "seeds": [
+  101
+ ],
+ "sigma_k": 4.0,
+ "endpoints": {
+  "mean_step_delta_step0": {
+   "state": "within",
+   "mean": -2.666246346500075e-08,
+   "sigma_seed": 1.0772765852211607e-07,
+   "bound": 4.309106340884643e-07,
+   "mean_in_sigma": -0.2474987745094919,
+   "diffs": [
+    -2.666246346500075e-08
+   ]
+  },
+  "loss_early": {
+   "state": "beyond",
+   "mean": 0.0347900390625,
+   "sigma_seed": 0.0045389325139161925,
+   "bound": 0.01815573005566477,
+   "mean_in_sigma": 7.664806417772258,
+   "diffs": [
+    0.0347900390625
+   ]
+  },
+  "loss_late": {
+   "state": "beyond",
+   "mean": 0.1790771484375,
+   "sigma_seed": 0.002966956550565436,
+   "bound": 0.011867826202261744,
+   "mean_in_sigma": 60.3571860205947,
+   "diffs": [
+    0.1790771484375
+   ]
+  },
+  "step_delta_norm_late": {
+   "state": "within",
+   "mean": -0.0065130187540902995,
+   "sigma_seed": 0.06063156528683491,
+   "bound": 0.24252626114733963,
+   "mean_in_sigma": -0.10741960434764643,
+   "diffs": [
+    -0.0065130187540902995
+   ]
+  },
+  "param_shift_late": {
+   "state": "within",
+   "mean": -0.01685109890635239,
+   "sigma_seed": 0.2160197136637398,
+   "bound": 0.8640788546549591,
+   "mean_in_sigma": -0.07800722730603707,
+   "diffs": [
+    -0.01685109890635239
+   ]
+  }
+ },
+ "verdict": "different"
+}

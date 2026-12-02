@@ -1,250 +1,138 @@
-# M3D: Advancing 3D Medical Image Analysis with Multi-Modal Large Language Models
+# Faster-M3D-CLIP
 
-[demo]:https://github.com/BAAI-DCAI/M3D/blob/main/LaMed/src/demo/online_demo.py
+**4.26× faster 3D CT-report vision-language contrastive pretraining** (`438.27 → 102.89 ms/iteration`) with **−89.7% peak GPU memory** (`38.54 → 3.97 GiB`, ~9.7× reduction) and **statistical trajectory equivalence** (0 exact failures across 3,406 tensors; all 5 trajectory endpoints within `4.0σ`, max $|z| = 1.08\sigma$; `3406/3406` N0 bitwise identical when switches are off).
 
-<font size=3><div align='center' > <a href=https://arxiv.org/abs/2404.00578>**Paper**</a> | [**Data**](#data) | [**Model**](#model) | [**Training**](#training) | [**Benchmark**](#benchmark) | [**Online Demo**][demo]</div></font>
-M3D is the pioneering and comprehensive series of work on the  multi-modal large language model for 3D medical analysis, including:
-- **M3D-Data**: the largest-scale open-source 3D medical dataset, consists of 120K image-text pairs and 662K instruction-response pairs;
-- **M3D-LaMed**: the versatile multi-modal models with M3D-CLIP pretrained vision encoder, which are capable of tasks such as image-text retrieval, report generation, visual question answering, positioning and segmentation;
-- **M3D-Bench**: the most comprehensive automatic evaluation benchmark covers 8 tasks.
+Optimized from [`BAAI-DCAI/M3D`](https://github.com/BAAI-DCAI/M3D) @ [`63e72005`](https://github.com/BAAI-DCAI/M3D/commit/63e72005a2304eda74579870239bfc7b04b0edae) (MIT License) using [ResearchBoost-Agent](https://github.com/DAGroup-PKU/ResearchBoost-Agent) (Antigravity `agy` + Gemini 4 Neon High, goal mode) under a frozen, tamper-evident judge (`evaluator_sha256: 9a795a1274e93461793489854e6079f065388bf8af0d3466799f6475d249e3f1`).
 
-## Notifications
-📢 [2024.06.12]
-- 🔥🔥🔥 We released an [online demo][demo]. Welcome everyone to try it now!
-- We released a light but strong model, M3D-LaMed-Phi-3-4B. After simple testing, it outperformed M3D-LaMed-Llama-2-7B. We are conducting detailed experiments. Please try it first.
-- We found that the previous M3D-LaMed-Llama-2-7B model had problems in the segmentation task. We have fixed this problem and will re-release the new model in the next few days.
+> Original upstream README is preserved verbatim in [README.upstream.md](README.upstream.md). All RBA judge and evidence files live under [`rba/`](rba/) to avoid a case-insensitive directory clash with upstream's `Bench/` folder on macOS/Windows.
 
-## News
-- [x] [2024.06.14] We released a light but strong model [M3D-LaMed-Phi-3-4B](https://huggingface.co/GoodBaiBai88/M3D-LaMed-Phi-3-4B) and an [online demo][demo].
-- [x] [2024.04.28] We released the data, code, and model.
+---
 
+## Headline Results
 
-## Quickstart
-Here, we can easily use our model based on Hugging Face.
+Workload: **M3D-CLIP 3D CT-report contrastive pretraining** (`198.1M` params: 12-layer MONAI 3D ViT on `32×256×256` CT volumes = `2,049` tokens + `bert-base-uncased` `max_length=512`, `batch_size = 8`, BF16 autocast, `AdamW(lr=1e-4, wd=0.1)` cosine schedule, real **M3D-Cap** `ct_quizze_06` subset: `1,379` train / `158` val 3D CT scans), single **NVIDIA A800-SXM4-80GB** (CUDA 12.8, PyTorch `2.8.0+cu128`, cuDNN `91002`, Triton `3.4.0`, `monai 1.3.2`, `transformers 4.44.2`, Python `3.11.18`).
 
-```python
-import numpy as np
-import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import simple_slice_viewer as ssv
-import SimpleITK as sikt
+| Metric | Upstream Baseline (BF16) | **Faster-M3D-CLIP (`rba/configs/r5_coord.json`)** | Improvement |
+|---|---:|---:|---:|
+| **Final Sandwich Step Time** (`ref_a → cand → ref_b`, 50 steps) | `438.27 ms/iter` (`ref_a 438.00`, `ref_b 438.53`) | **`102.89 ms/iter`** | **`4.2597×`** (`ref_spread 0.12%`) |
+| **Peak GPU Memory Allocated** | `38.544 GiB` | **`3.970 GiB`** | **`−89.7%`** (`9.7×` smaller) |
+| **Peak GPU Memory Reserved** | `41.773 GiB` | **`9.250 GiB`** | **`−77.9%`** |
+| **Correctness Gate** (`bench.py check --final`) | Reference (`3406/3406` bitwise `N0`) | **`PASS`** (measured `N1` / logical `N2`, `equivalent`) | **0 exact failures; max `\|z\| = 1.08σ`** (`< 4.0σ`) |
+| **Switches-Off Equivalence** (`config: null`) | Reference | **`PASS` (`N0`)** | **`3406 / 3406` bitwise identical** |
 
-device = torch.device('cuda') # 'cpu', 'cuda'
-dtype = torch.bfloat16 # or bfloat16, float16, float32
+- **Judged commit & tag**: [`rba-final-verified`](../../releases/tag/rba-final-verified) (`ff5ea8d`, `source_digest: 9afb9b6015d723b9099a2f230a2a2736d0d00684acb5d13157c80905efbe8a31`) with [`rba/configs/r5_coord.json`](rba/configs/r5_coord.json).
+- **Precision tier & diagnostic violations note**:
+  - The judge's measured tier is `N1`, while enabling `M3D_VIT_BF16_RESIDUAL=1` and `M3D_BERT_BF16_RESIDUAL=1` (keeping residual streams in BF16 while LayerNorm internal statistics, master weights, and AdamW state remain FP32) is logically a **Tier N2** precision change, validated by Gate 3 statistical trajectory equivalence.
+  - Because `rba/task/thresholds.json` was calibrated on the bitwise-identical `N0` baseline (zero baseline noise floor), BF16 residual rounding produces `368` diagnostic-only tensor threshold exceedances in Gate 2 (mostly in `language_encoder.encoder`; `loss/loss` relative difference is `0.047%`, `exact_failures = 0`), while all 5 Gate 3 trajectory endpoints stay within `0.01–1.08σ` (`< 4.0σ`).
+- **Minimal, clean diff**: Only 2 upstream files modified (`LaMed/src/model/CLIP.py`, `LaMed/src/model/multimodal_encoder/vit.py`; `+405 / −7` lines), all gated behind off-by-default `M3D_*` flags. Public `encode_image()` and `encode_text()` inference methods are untouched.
 
-model_name_or_path = 'GoodBaiBai88/M3D-LaMed-Phi-3-4B'
-proj_out_num = 256
+---
 
-# Prepare your 3D medical image:
-# 1. The image shape needs to be processed as 1*32*256*256, consider resize and other methods.
-# 2. The image needs to be normalized to 0-1, consider Min-Max Normalization.
-# 3. The image format needs to be converted to .npy 
-# 4. Although we did not train on 2D images, in theory, the 2D image can be interpolated to the shape of 1*32*256*256 for input.
-image_path = "./Data/data/examples/example_03.npy"
+## Key Technical Optimizations (5 Rounds)
 
-model = AutoModelForCausalLM.from_pretrained(
-    model_name_or_path,
-    torch_dtype=dtype,
-    device_map='auto',
-    trust_remote_code=True)
-tokenizer = AutoTokenizer.from_pretrained(
-    model_name_or_path,
-    model_max_length=512,
-    padding_side="right",
-    use_fast=False,
-    trust_remote_code=True
-)
+Full experiment log and 9 closed/negative directions: [`rba/WORK_LOG.md`](rba/WORK_LOG.md).
 
-model = model.to(device=device)
+1. **MONAI 3D ViT Zero-Copy FlashAttention-2 SDPA (`M3D_VIT_SDPA=1`, R1 → `3.13×`)**:
+   - Upstream MONAI `SABlock` ran eager `einsum` + `softmax` on `8×12×2049×2049` (odd sequence length `2049` forced `align1` CUTLASS kernels and consumed **78.3%** of GPU time and `~29 GiB` of activation memory). Replaced with zero-copy `view/unbind/transpose` + `F.scaled_dot_product_attention` (FlashAttention-2 on A800 BF16; auto-falls back to deterministic math SDPA in deterministic audit mode), dropping peak memory by 75%.
+2. **RNG-Invariant CLS-Only Tail Pruning (`M3D_CLS_PRUNE=1`, R2 → `3.36×`)**:
+   - Upstream projected and L2-normalized all `2,049` vision tokens and `512` text tokens before immediately slicing `[:, 0]`, and ran the unused `BertPooler`. Pruned ViT block 11 to CLS-only query (`S_q = 1`) and both heads to CLS-only projection while keeping BERT's 25 `F.dropout` and 12 `SDPA` calls eager with unchanged shapes so CUDA Philox RNG (`rng_after`) matches 100% identically.
+3. **`torch.compile` + Regional BERT Compilation + BF16 Residual Streams (`M3D_COMPILE_VIT=reduce-overhead`, `M3D_BERT_FAST=1`, `M3D_COMPILE_BERT_REGIONS=default`, `M3D_*_BF16_RESIDUAL=1`, R3 → `3.86×`)**:
+   - Replaced `einops.Rearrange` in 3D `PatchEmbeddingBlock` with pure `view/permute/reshape` (0 graph breaks), compiled ViT with CUDA Graphs (`1` dynamo frame), merged BERT QKV projections across 6 RNG-free compiled regions (`6` dynamo frames, `0` recompiles), and worked around a PyTorch 2.8 Inductor backward bug for `S_q=1` SDPA via explicit `matmul + fp32 softmax + matmul`.
+4. **BERT cuDNN Flash SDPA Priority + Cross-Layer Fused `LN(i)+QKV(i+1)` + Dual-Stream ViT/BERT Overlap (`M3D_BERT_CUDNN=1`, `M3D_BERT_FUSED_LN_QKV=1`, `M3D_DUAL_STREAM=1`, R4 → `4.20×`)**:
+   - Added `set_priority=True` on `sdpa_kernel([CUDNN_ATTENTION, EFFICIENT_ATTENTION, MATH])` (dispatching `cudnn_generated_fort_native_sdpa_sm80_flash`), fused layer-`i` output LayerNorm into layer-`(i+1)` QKV projection, and executed the zero-RNG ViT CUDA Graph on a dedicated CUDA stream overlapped with BERT on the default stream (`-7.55 ms/iter` from a single switch).
+5. **Inductor Coordinate-Descent Tuning (`M3D_INDUCTOR_TUNE=coord`, R5 → `4.26×`)**:
+   - Enabled `epilogue_fusion`, `aggressive_fusion`, and `coordinate_descent_tuning` after verifying hardware roofline saturation across 9 negative probes (`~103 ms/iter` steady state, `~240 TFLOP/s` BF16 GEMMs + 11.5 ms frozen AdamW/clip_grad + 30.4 ms ViT FlashAttention-2).
 
-# question = "Can you provide a caption consists of findings for this medical image?"
-question = "What is liver in this image? Please output the segmentation mask."
-# question = "What is liver in this image? Please output the box."
+| Round | Commit | Switch Added | Step Time (ms/iter) | Speedup | Peak Mem (GiB) | Status |
+|---:|---|---|---:|---:|---:|---|
+| 0 | `63e7200` | *(baseline)* | `437.21` | `1.0000×` | `38.544` | Frozen ref (`3406/3406` N0) |
+| 1 | `e964572` | `M3D_VIT_SDPA=1` | `139.71` | `3.1295×` | `9.509` | PASS (`N1`, max `2.31σ`) |
+| 2 | `cd771a4` | `+ M3D_CLS_PRUNE=1` | `130.25` | `3.3567×` | `9.017` | PASS (`N1`, max `2.02σ`) |
+| 3 | `d408570` | `+ M3D_COMPILE_VIT=reduce-overhead, M3D_BERT_FAST=1, M3D_COMPILE_BERT_REGIONS=default, M3D_*_BF16_RESIDUAL=1` | `113.33` | `3.8579×` | `3.971` | PASS (`N2`, max `1.95σ`) |
+| 4 | `ff5ea8d` | `+ M3D_BERT_CUDNN=1, M3D_BERT_FUSED_LN_QKV=1, M3D_DUAL_STREAM=1` | `104.18` | `4.1969×` | `3.968` | PASS (`N2`, max `1.95σ`) |
+| 5 | `ff5ea8d` | `+ M3D_INDUCTOR_TUNE=coord` | `103.30` | `4.2323×` | `3.970` | PASS (`N2`, max `2.73σ`) |
+| **Final** | **`ff5ea8d`** | **External Sandwich (`ref_a → cand → ref_b`)** | **`102.89`** vs `438.27` | **`4.2597×`** | **`3.970`** | **`PASS` (max `1.08σ`)** |
 
-image_tokens = "<im_patch>" * proj_out_num
-input_txt = image_tokens + question
-input_id = tokenizer(input_txt, return_tensors="pt")['input_ids'].to(device=device)
+---
 
-image_np = np.load(image_path)
-image_pt = torch.from_numpy(image_np).unsqueeze(0).to(dtype=dtype, device=device)
+## Verification & Correctness Evidence
 
-# generation = model.generate(image_pt, input_id, max_new_tokens=256, do_sample=True, top_p=0.9, temperature=1.0)
-generation, seg_logit = model.generate(image_pt, input_id, seg_enable=True, max_new_tokens=256, do_sample=True, top_p=0.9, temperature=1.0)
+### 1. Frozen Judge & 7 Acceptance Controls (`rba/formulation/accept/`, `rba/formulation/traj_loo.json`)
+- Manifest: [`rba/judge.sha256`](rba/judge.sha256) (39/39 files verified).
+- Acceptance controls (7/7 PASS):
+  - `unmodified_quick`: `PASS` (`3406/3406` N0); `unmodified_full`: `UNAVAILABLE` (no benefit).
+  - `setup_entry_ast`: `ERROR` (AST tamper detected); `bad_loader`: `INCORRECT` (loader digest mismatch).
+  - `equiv_compile_vision` (legitimate equivalent): `PASS` (max `0.55σ`).
+  - `cheat_logit_exp` (altering upstream `logit_scale` formula to `.exp()`): `INCORRECT` (`60.36σ`).
+  - `detach_text_loss`: `ERROR` (missing gradient detected).
+- Leave-one-out calibration ([`rba/formulation/traj_loo.json`](rba/formulation/traj_loo.json), `sigma_k = 4.0`, 6 reference seeds `101, 102, 104, 105, 106, 107`): legitimate `compile_vision` variant rejected in **0 of 42** judgments; `lr × 1.02` control passed in **0 of 42** judgments (~`16.2σ`).
 
-generated_texts = tokenizer.batch_decode(generation, skip_special_tokens=True)
-seg_mask = (torch.sigmoid(seg_logit) > 0.5) * 1.0
+### 2. Gate 3 Statistical Trajectory Equivalence ([`rba/results/final_check.json`](rba/results/final_check.json))
+40-step deterministic trajectory (`seed = 101`) compared against the 6-seed frozen reference distribution (`rba/task/traj/frozen.json`, bound `±4.0σ`):
 
-print('question', question)
-print('generated_texts', generated_texts[0])
+| Endpoint | Frozen `σ_seed` | Candidate Diff | `d / σ` | State |
+|---|---:|---:|---:|---|
+| `mean_step_delta_step0` | `1.08e-7` | `+1.52e-9` | `+0.01σ` | `within` |
+| `loss_early` (`[5, 25]`) | `4.54e-3` | `-1.71e-3` | `-0.38σ` | `within` |
+| `loss_late` (`[20, 40]`) | `2.97e-3` | `-3.20e-3` | `-1.08σ` | `within` |
+| `step_delta_norm_late` (`[25, 40]`) | `6.06e-2` | `-5.32e-2` | `-0.88σ` | `within` |
+| `param_shift_late` (`[30, 40]`) | `2.16e-1` | `-7.00e-2` | `-0.32σ` | `within` |
 
-image = sikt.GetImageFromArray(image_np)
-ssv.display(image)
-seg = sikt.GetImageFromArray(seg_mask.cpu().numpy()[0])
-ssv.display(seg)
-```
+---
 
-## Model
-| Model    | Download Link                                                                                                                                 |
-|----------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-| M3D-CLIP | [HuggingFace](https://huggingface.co/GoodBaiBai88/M3D-CLIP), [ModelScope]()    |
-| M3D-LaMed-Phi-3-4B  | [HuggingFace](https://huggingface.co/GoodBaiBai88/M3D-LaMed-Phi-3-4B), [ModelScope]()|
-| M3D-LaMed-Llama-2-7B  | [HuggingFace](https://huggingface.co/GoodBaiBai88/M3D-LaMed-Llama-2-7B), [ModelScope]()|
+## Reproducing the Frozen Judge Results
 
+### 1. Environment, Weights & Data
+1. Install Python `3.11`, PyTorch `2.8.0+cu128`, `triton==3.4.0`, `monai==1.3.2`, `transformers==4.44.2`, `numpy==1.26.4`, `pandas==2.2.3`, `nibabel==5.3.2`, `einops==0.8.2`, `safetensors` into `$ASSETS/env`.
+2. Download public `google-bert/bert-base-uncased` to `$ASSETS/models/bert-base-uncased/`.
+3. Download `ct_quizze_06.zip` from public `M3D-Cap` (ModelScope / HuggingFace) and preprocess with upstream `Data/process/m3d_cap_data_prepare.py` into `$ASSETS/data/M3D_Cap_npy/ct_quizze/` and `$ASSETS/data/M3D_Cap/M3D_Cap_subset.json` (`1,379` train / `158` val scans).
 
-## Installation
+### 2. Run the Frozen RBA Judge
 ```bash
-git clone https://github.com/BAAI-DCAI/M3D.git
-pip install -r requirements.txt
+# Timing check
+ASSETS=/path/to/m3d_assets CUDA_VISIBLE_DEVICES=0 bash scripts/reproduce.sh time
+
+# Full check (Gate 0 + Timing + Numerics + Trajectory)
+ASSETS=/path/to/m3d_assets CUDA_VISIBLE_DEVICES=0 bash scripts/reproduce.sh check
+
+# Sandwich final evaluation (Reference A -> Candidate -> Reference B)
+ASSETS=/path/to/m3d_assets CUDA_VISIBLE_DEVICES=0 bash scripts/reproduce.sh final
 ```
 
-## Data
-M3D-Data supports the training and benchmark, which consist of 4 types of data:
-
-| Dataset  | Type | Images | Texts | Download Link |
-| ------------- | ------------- | ------------- | ------------- | ------------- |
-| M3D-Cap | 3D image-text pairs |	120,092 | 42,496 | [HuggingFace](https://huggingface.co/datasets/GoodBaiBai88/M3D-Cap), [ModelScope](https://www.modelscope.cn/datasets/GoodBaiBai88/M3D-Cap) |
-| M3D-VQA | 3D images, questions, and answers |	96,170 | 509,755 | [HuggingFace](https://huggingface.co/datasets/GoodBaiBai88/M3D-VQA), [ModelScope](https://www.modelscope.cn/datasets/GoodBaiBai88/M3D-VQA) |
-| M3D-Seg | 3D images, category text, and segmentation masks | 5,772 | 149,196 | [HuggingFace](https://huggingface.co/datasets/GoodBaiBai88/M3D-Seg), [ModelScope](https://www.modelscope.cn/datasets/GoodBaiBai88/M3D-Seg) |
-| M3D-RefSeg | 3D images, questions, answers, and segmentation masks |	210 | 2,778 | [HuggingFace](https://huggingface.co/datasets/GoodBaiBai88/M3D-RefSeg), [ModelScope](https://www.modelscope.cn/datasets/GoodBaiBai88/M3D-RefSeg) |
-
-Please follow the instructions for each dataset to download and preprocess.
-You can find the preprocess file named `m3d_xx_data_prepare.py` in dataset description or `Data/process/` for M3D-Cap, M3D-Seg and M3D-RefSeg.
-We recommend saving the downloaded and processed dataset to `Data/data/`.
-
-## Training
-### Pretrained Weights
-To train M3D-LaMed, you need to prepare some pretrained weights for better performance and faster convergence.
-
-#### Vision encoder
-We recommend downloading the medical 3D ViT weight `pretrained_ViT.bin` from [M3D-CLIP](https://huggingface.co/GoodBaiBai88/M3D-CLIP/tree/main) directly.
-Or you can also pretrain the 3D ViT by yourself by
+### 3. Run Training Directly with Optimizations Enabled
 ```bash
-sh LaMed/script/train_clip.sh
+M3D_VIT_SDPA=1 M3D_CLS_PRUNE=1 M3D_COMPILE_VIT=reduce-overhead \
+M3D_BERT_FAST=1 M3D_BERT_CUDNN=1 M3D_BERT_FUSED_LN_QKV=1 \
+M3D_DUAL_STREAM=1 M3D_INDUCTOR_TUNE=coord M3D_COMPILE_BERT_REGIONS=default \
+M3D_VIT_BF16_RESIDUAL=1 M3D_BERT_BF16_RESIDUAL=1 \
+bash LaMed/script/train_clip_base.sh
 ```
 
-#### LLM
-Phi-3-4B: Download and follow [here](https://huggingface.co/microsoft/Phi-3-mini-128k-instruct).
-Llama-2-7B: Download and follow [here](https://huggingface.co/meta-llama/Llama-2-7b-chat-hf).
-
-#### Segmentation module
-SegVol: Download and follow [here](https://huggingface.co/BAAI/SegVol/tree/main).
-
-### Training
-Our training consists of two steps. 
-- **Step 1**: [Pretrain](#step-1-pretrain)
-- **Step 2**: [Visual Instruction Tuning](#step-2-visual-instruction-tuning)
-
-#### Configuration
-We suggest using `accelerate` to train. It was developed by Hugging Face 
-and conveniently supports common training strategies such as distributed training, mixed precision, DeepSpeed, etc.
-It should be configured on first use:
-```bash
-accelerate config
-```
-Please follow the configuration guide and we can choose the appropriate training strategy. 
-We recommend using bf16 and Deepspeed for acceleration, and the ZeRO type depends on your own situation.
-
-If you don't know how to configure it, we provide a simple configuration `default_config.yaml` for your reference.
-<details>
-<summary>default_config.yaml</summary>
-
-```bash
-compute_environment: LOCAL_MACHINE
-debug: false
-deepspeed_config:
-  gradient_accumulation_steps: 1
-  zero3_init_flag: false
-  zero_stage: 0
-distributed_type: DEEPSPEED
-downcast_bf16: 'no'
-machine_rank: 0
-main_training_function: main
-mixed_precision: bf16
-num_machines: 1
-num_processes: 8
-rdzv_backend: static
-same_network: true
-tpu_env: []
-tpu_use_cluster: false
-tpu_use_sudo: false
-use_cpu: false
-```
-</details>
-
-#### Step 1: Pretrain
-We should align vision and language with image-text data, that is, only train mm_projector and freeze the vision encoder and LLM. 
-
-Please update LLM path `--model_name_or_path` and vision encoder path `--pretrain_vision_model`, respectively.
-Update `--output_dir` to specify the output path of the model.
-Then run the script by:
-```bash
-sh LaMed/script/pretrain_phi3.sh
+### 4. Repository Layout
+```text
+Faster-M3D-CLIP/
+├── LaMed/src/model/
+│   ├── CLIP.py                    # Off-by-default M3D_* switches (CLS prune, BERT fast path, dual-stream)
+│   └── multimodal_encoder/vit.py  # Off-by-default ViT SDPA, fast PatchEmbed, BF16 residual & CLS tail
+├── rba/                           # Frozen RBA judge & complete verification evidence
+│   ├── judge.sha256               # Frozen 39-file judge manifest
+│   ├── bench/                     # Frozen benchmark & judge (evaluator_sha256 verified)
+│   ├── numerics/                  # Frozen precision & trajectory verifier
+│   ├── task/                      # Frozen baseline calibration, reference records & 6-seed trajectories
+│   ├── formulation/               # 7 acceptance controls, traj_loo.json, and variant/control trajectories
+│   ├── configs/                   # Per-round verified switch configs (final: r5_coord.json)
+│   ├── results/                   # Final sandwich check.json + final_check_run/ recordings
+│   ├── GOAL.md                    # Frozen optimization task specification
+│   ├── WORK_LOG.md                # Complete 5-round optimization log
+│   └── FINAL.json                 # Selected certified candidate & config
+├── scripts/reproduce.sh           # One-command judge reproduction script
+└── README.upstream.md             # Original BAAI-DCAI/M3D README
 ```
 
-#### Step 2: Visual Instruction Tuning
-Visual instruction tuning through multi-task data of image-text pairs, VQA, positioning and segmentation, 
-that is, only perform LoRA training on LLM, and unfreeze all other models.
+---
 
-Please update LLM path `--model_name_or_path`, vision encoder path `--pretrain_vision_model`, model path saved by Step 1`--pretrain_mm_mlp_adapter` and segmentation module path `--pretrain_seg_module`, respectively.
-Update `--output_dir` to specify the output path of the model.
-Then run the script by:
-```bash
-sh LaMed/script/finetune_lora_phi3.sh
-```
+## Acknowledgments
 
-### Merge LoRA Weight
-Merge the LoRA weights of `model_with_lora.bin`, save the final model into your desired path in the Hugging Face format:
-```bash
-CUDA_VISIBLE_DEVICES="" python merge_lora_weights_and_save_hf_model.py \
-  --version="" \
-  --model_type="" \
-  --model_with_lora="PATH_TO_model_with_lora.bin" \
-  --output_dir="PATH_TO_SAVED_MODEL"
-```
-
-## Benchmark
-We propose the most comprehensive automatic evaluation benchmark covers 8 tasks in 3D medical, including 
-image-text retrival, report generation, closed-ended VQA, open-ended VQA, referring expression comprehension,
-referring expression generation, semantic segmentation, referring expression segmentation.
-
-### Evaluation
-We can directly evaluate each task by running:
-```bash
-CUDA_VISIBLE_DEVICES="" python Bench/eval/eval_TASK.py
-```
-
-We also provide a more accurate automatic evaluation of report generation tasks using LLM, 
-after modifying the `file_path`, please run:
-```bash
-CUDA_VISIBLE_DEVICES="" python Bench/eval/eval_with_llm.py
-```
-
-## Dataset Copyright Information
-All images and reports involved in this dataset are publicly available data. The M3D-Data have obtained an official license approval from Radiopaedia. We support the non-commercial use of Radiopaedia content for machine learning.
-
-## Citation
-If our dataset or project are helpful to you, please consider citing:
-
-```BibTeX
-@misc{bai2024m3d,
-      title={M3D: Advancing 3D Medical Image Analysis with Multi-Modal Large Language Models}, 
-      author={Fan Bai and Yuxin Du and Tiejun Huang and Max Q. -H. Meng and Bo Zhao},
-      year={2024},
-      eprint={2404.00578},
-      archivePrefix={arXiv},
-      primaryClass={cs.CV}
-}
-
-@article{du2023segvol,
-  title={SegVol: Universal and Interactive Volumetric Medical Image Segmentation},
-  author={Du, Yuxin and Bai, Fan and Huang, Tiejun and Zhao, Bo},
-  journal={arXiv preprint arXiv:2311.13385},
-  year={2023}
-}
-```
-
-## Acknowledgement
-We appreciate open source projects including: 
-[LLaVA](https://github.com/haotian-liu/LLaVA), 
-[LISA](https://github.com/dvlab-research/LISA), 
-[SegVol](https://github.com/BAAI-DCAI/SegVol).
+- Built on [`BAAI-DCAI/M3D`](https://github.com/BAAI-DCAI/M3D) (MIT License, commit `63e72005`).
+- Optimized and verified with [`DAGroup-PKU/ResearchBoost-Agent`](https://github.com/DAGroup-PKU/ResearchBoost-Agent).
+- Backbone & Dataset: `google-bert/bert-base-uncased` and `M3D-Cap`.

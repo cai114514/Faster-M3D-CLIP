@@ -1,0 +1,60 @@
+{
+ "status": "ok",
+ "mode": "time",
+ "window_s": [
+  2.572176,
+  2.572175
+ ],
+ "dl_wait_s": [
+  0.005286,
+  0.005624
+ ],
+ "total_s": 5.144351,
+ "iterations_timed": 50,
+ "s_per_iteration": 0.102887,
+ "iter_s": [],
+ "dynamo_frames_before": 7,
+ "dynamo_frames_after": 7,
+ "recompiled_in_window": false,
+ "peak_memory_allocated_gib": 3.97,
+ "peak_memory_reserved_gib": 9.25,
+ "startup_to_first_iteration_s": 143.24,
+ "process_wall_s": 150.22,
+ "fingerprint": {
+  "dataset_name": "M3D-Cap-ct_quizze_06",
+  "batch_size": 8,
+  "max_length": 512,
+  "bf16": true,
+  "warmup": 10,
+  "window": 25,
+  "repeats": 2,
+  "mode": "time",
+  "gpu_name": "NVIDIA A800-SXM4-80GB",
+  "gpu_uuid": "6821a2b0-b447-c317-e803-8bfe85df709c",
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "cudnn": 91002,
+  "python": "3.11.18",
+  "math_mode": {
+   "matmul.allow_tf32": false,
+   "cudnn.allow_tf32": true,
+   "float32_matmul_precision": "highest",
+   "cudnn.deterministic": false,
+   "cudnn.benchmark": false,
+   "deterministic_algorithms": false
+  },
+  "candidate_environment": {
+   "M3D_BERT_BF16_RESIDUAL": "1",
+   "M3D_BERT_CUDNN": "1",
+   "M3D_BERT_FAST": "1",
+   "M3D_BERT_FUSED_LN_QKV": "1",
+   "M3D_CLS_PRUNE": "1",
+   "M3D_COMPILE_BERT_REGIONS": "default",
+   "M3D_COMPILE_VIT": "reduce-overhead",
+   "M3D_DUAL_STREAM": "1",
+   "M3D_INDUCTOR_TUNE": "coord",
+   "M3D_VIT_BF16_RESIDUAL": "1",
+   "M3D_VIT_SDPA": "1"
+  }
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "status": "INCORRECT",
+ "thresholds_sha256": "d8933a1dd18bdba72c00c430562ff288868d1fca37202bbd6a939a88e98d825c",
+ "errors": [],
+ "exact_failures": [],
+ "violations": [
+  {
+   "where": "train_2step r0 s0",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.9.attention.self.key.bias/exp_avg_sq",
+   "rel_err": 3.411139294986948,
+   "gate": 3.1641675703790706
+  },
+  {
+   "where": "train_2step r0 s1",
+   "tensor": "grad/adamw#1/network.logit_scale",
+   "rel_err": 0.2616740090841843,
+   "gate": 0.17450875779711325
+  }
+ ],
+ "arbitration": [],
+ "unresolved": [
+  {
+   "where": "train_2step r0 s0",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.9.attention.self.key.bias/exp_avg_sq",
+   "rel_err": 3.411139294986948,
+   "gate": 3.1641675703790706,
+   "arbitration": "no fp64 reference"
+  },
+  {
+   "where": "train_2step r0 s1",
+   "tensor": "grad/adamw#1/network.logit_scale",
+   "rel_err": 0.2616740090841843,
+   "gate": 0.17450875779711325,
+   "arbitration": "no fp64 reference"
+  }
+ ],
+ "excluded": {},
+ "dtype_changes": [],
+ "precision_mode_changes": [],
+ "checked": 3406,
+ "bitwise_identical": 686,
+ "closest": [
+  {
+   "ratio": 1.4994892656815013,
+   "where": "train_2step r0 s1",
+   "tensor": "grad/adamw#1/network.logit_scale",
+   "rel_err": 0.2616740090841843,
+   "gate": 0.17450875779711325
+  },
+  {
+   "ratio": 1.0780526691822108,
+   "where": "train_2step r0 s0",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.9.attention.self.key.bias/exp_avg_sq",
+   "rel_err": 3.411139294986948,
+   "gate": 3.1641675703790706
+  },
+  {
+   "ratio": 0.833317874690248,
+   "where": "train_2step r0 s1",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.2.attention.self.query.bias/exp_avg_sq",
+   "rel_err": 0.09989116345914127,
+   "gate": 0.11987161981407365
+  },
+  {
+   "ratio": 0.8095238095238095,
+   "where": "train_2step r0 s1",
+   "tensor": "delta/adamw#1/network.logit_scale",
+   "rel_err": 0.03420523138832998,
+   "gate": 0.04225352112676056
+  },
+  {
+   "ratio": 0.754431366664765,
+   "where": "train_2step r0 s0",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.9.attention.output.LayerNorm.weight/exp_avg_sq",
+   "rel_err": 0.060714477125799006,
+   "gate": 0.08047713789288637
+  },
+  {
+   "ratio": 0.734520176332176,
+   "where": "train_2step r0 s0",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.10.attention.output.LayerNorm.weight/exp_avg_sq",
+   "rel_err": 0.1633494420732224,
+   "gate": 0.22238931936343437
+  },
+  {
+   "ratio": 0.6296870445053804,
+   "where": "train_2step r0 s1",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.2.attention.self.query.weight/exp_avg_sq",
+   "rel_err": 0.14595182893708278,
+   "gate": 0.23178470989780017
+  },
+  {
+   "ratio": 0.625,
+   "where": "train_2step r0 s1",
+   "tensor": "loss/loss",
+   "rel_err": 0.0011750881316098707,
+   "gate": 0.0018801410105757932
+  },
+  {
+   "ratio": 0.5988046598496609,
+   "where": "train_2step r0 s1",
+   "tensor": "optim/adamw/network.language_encoder.encoder.layer.4.attention.self.query.weight/exp_avg_sq",
+   "rel_err": 0.09179413425911837,
+   "gate": 0.15329562445650421
+  },
+  {
+   "ratio": 0.564643013183528,
+   "where": "train_2step r0 s1",
+   "tensor": "grad/adamw#1/network.language_encoder.encoder.layer.1.output.LayerNorm.weight",
+   "rel_err": 0.04931755434727915,
+   "gate": 0.08734289311262455
+  }
+ ],
+ "traced_only_cases": [],
+ "bitwise_trusted": true,
+ "measured_tier": "N1"
+}

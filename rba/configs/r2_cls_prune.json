@@ -1,0 +1,6 @@
+{
+  "environment": {
+    "M3D_VIT_SDPA": "1",
+    "M3D_CLS_PRUNE": "1"
+  }
+}

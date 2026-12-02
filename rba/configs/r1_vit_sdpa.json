@@ -1,0 +1,5 @@
+{
+  "environment": {
+    "M3D_VIT_SDPA": "1"
+  }
+}
