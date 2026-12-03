@@ -78,6 +78,18 @@ Full experiment log and 9 closed/negative directions: [`rba/WORK_LOG.md`](rba/WO
 | `step_delta_norm_late` (`[25, 40]`) | `6.06e-2` | `-5.32e-2` | `-0.88σ` | `within` |
 | `param_shift_late` (`[30, 40]`) | `2.16e-1` | `-7.00e-2` | `-0.32σ` | `within` |
 
+### 3. End-to-End 20-Epoch Validation ([`rba/results/e2e_summary.json`](rba/results/e2e_summary.json))
+Full 20-epoch sandwich run (`ref_a → opt → ref_b`, 172 steps/epoch × 20 = 3,440 steps, `bs=8`, `drop_last=True`, BF16, AdamW `lr=1e-4` cosine + 3% warmup) on the real M3D-Cap `ct_quizze_06` subset (`1,379` train / `158` val) on 1× A800-80GB. Every saved checkpoint is evaluated in a clean subprocess with **all `M3D_*` flags disabled** via unmodified upstream `encode_image()` / `encode_text()` on all 158 validation scans:
+
+| Arm | Seed | Total 20-ep Train Wall | Epoch 0 (w/ compile) | Steady Epoch (`ep 2–19`) | Peak GPU Mem | Final Train Loss | Upstream Val Loss (`bs=8`) | Val `bs=8` Top-1 Acc | Val `158×158` `IR@5` / `TR@5` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ref_a` (upstream BF16) | 42 | `1527.3s` | `76.3s` | `76.45s` (`444.5 ms/it`) | `38.54 GiB` | `2.0783` | `2.0685` | `12.66%` | `3.16%` / `3.16%` |
+| **`opt` (`r5_coord.json`)** | **42** | **`696.2s` (`2.19×`)** | `351.9s` *(cold Inductor coord)* | **`18.12s` (`4.222×`, `105.3 ms/it`)** | **`8.40 GiB` (`−78.2%`)** | **`2.0789`** | **`2.0684`** | **`13.29%`** | **`3.80%` / `3.16%`** |
+| `ref_b` (upstream BF16) | 43 | `1528.7s` | `75.8s` | `76.54s` (`445.0 ms/it`) | `38.54 GiB` | `2.0783` | `2.0685` | `12.66%` | `3.16%` / `3.16%` |
+
+- **Speedup**: Steady-state E2E epoch speedup is **`4.222×`** (`76.494s → 18.118s/epoch`, reference arm spread `0.12%`), closely matching the frozen judge's `4.2597×`. Even including the one-time `~334s` cold Inductor coordinate-descent compile in epoch 0, full 20-epoch wall time is **`2.195×`** faster (`1528.0s → 696.2s`), and amortizes toward `~4.2×` over upstream's 100-epoch schedule.
+- **Convergence & upstream inference parity**: Upstream unmodified inference loads `opt`'s checkpoint cleanly and matches `ref_a`/`ref_b` on validation InfoNCE loss (`2.0684` vs `2.0685`), `bs=8` Top-1 accuracy (`13.29%` vs `12.66%`), and full `158×158` retrieval recall (all three arms sit in early contrastive warm-up on this 1,379-scan subset at `bs=8`, near `ln(8) = 2.0794`).
+
 ---
 
 ## Reproducing the Frozen Judge Results
