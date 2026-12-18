@@ -32,11 +32,26 @@ if [ ! -d "${WORK_DIR}/m3d/.git" ]; then
   git -C "${WORK_DIR}/m3d" checkout --detach "${OPT_REF}"
 fi
 
-# 2. Link frozen judge & calibration assets from rba/ into workspace root
-ln -sfn "${REPO_ROOT}/rba/bench" "${WORK_DIR}/bench"
-ln -sfn "${REPO_ROOT}/rba/numerics" "${WORK_DIR}/numerics"
-ln -sfn "${REPO_ROOT}/rba/task" "${WORK_DIR}/task"
+# 2. Copy frozen judge & calibration assets from rba/ into workspace root.
+# NOTE: rba/bench/bench.py uses Path(__file__).resolve().parent.parent as ROOT,
+# so bench/ must be a real directory inside WORK_DIR (not a symlink back to
+# REPO_ROOT/rba, which would make bench.py look for <repo>/rba/targets/reference).
+for d in bench numerics task; do
+  if [ -L "${WORK_DIR}/${d}" ]; then
+    echo "[reproduce] ERROR: ${WORK_DIR}/${d} is a legacy symlink from an older run." >&2
+    echo "[reproduce] Please remove it or run with a fresh WORK_DIR=/path/to/new_ws." >&2
+    exit 1
+  fi
+  mkdir -p "${WORK_DIR}/${d}"
+  cp -a "${REPO_ROOT}/rba/${d}/." "${WORK_DIR}/${d}/"
+done
 cp -f "${REPO_ROOT}/rba/configs/r5_coord.json" "${WORK_DIR}/r5_coord.json"
+
+# Ensure the committed M3D_Cap_subset.json split is installed under $ASSETS/data/M3D_Cap/
+if [ ! -f "${ASSETS}/data/M3D_Cap/M3D_Cap_subset.json" ] && [ -f "${REPO_ROOT}/rba/data/M3D_Cap_subset.json" ]; then
+  mkdir -p "${ASSETS}/data/M3D_Cap"
+  cp -f "${REPO_ROOT}/rba/data/M3D_Cap_subset.json" "${ASSETS}/data/M3D_Cap/M3D_Cap_subset.json"
+fi
 
 PYTHON="${ASSETS}/env/bin/python"
 export ASSETS

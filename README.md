@@ -1,6 +1,6 @@
 # Faster-M3D-CLIP
 
-**4.26× faster 3D CT-report vision-language contrastive pretraining** (`438.27 → 102.89 ms/iteration`) with **−89.7% peak GPU memory** (`38.54 → 3.97 GiB`, ~9.7× reduction) and **statistical trajectory equivalence** (0 exact failures across 3,406 tensors; all 5 trajectory endpoints within `4.0σ`, max $|z| = 1.08\sigma$; `3406/3406` N0 bitwise identical when switches are off).
+**4.26× faster 3D CT-report vision-language contrastive pretraining** (`438.27 → 102.89 ms/iteration`) with **−77.9% peak GPU memory reserved** (`41.77 → 9.25 GiB`, **−78%**) and **statistical trajectory equivalence** (0 exact failures across 3,406 tensors; all 5 trajectory endpoints within `4.0σ`, max $|z| = 1.08\sigma$; `3406/3406` N0 bitwise identical when switches are off).
 
 Optimized from [`BAAI-DCAI/M3D`](https://github.com/BAAI-DCAI/M3D) @ [`63e72005`](https://github.com/BAAI-DCAI/M3D/commit/63e72005a2304eda74579870239bfc7b04b0edae) (MIT License) using [ResearchBoost-Agent](https://github.com/DAGroup-PKU/ResearchBoost-Agent) (Antigravity `agy` + Gemini 4 Neon High, goal mode) under a frozen, tamper-evident judge (`evaluator_sha256: 9a795a1274e93461793489854e6079f065388bf8af0d3466799f6475d249e3f1`).
 
@@ -15,8 +15,8 @@ Workload: **M3D-CLIP 3D CT-report contrastive pretraining** (`198.1M` params: 12
 | Metric | Upstream Baseline (BF16) | **Faster-M3D-CLIP (`rba/configs/r5_coord.json`)** | Improvement |
 |---|---:|---:|---:|
 | **Final Sandwich Step Time** (`ref_a → cand → ref_b`, 50 steps) | `438.27 ms/iter` (`ref_a 438.00`, `ref_b 438.53`) | **`102.89 ms/iter`** | **`4.2597×`** (`ref_spread 0.12%`) |
-| **Peak GPU Memory Allocated** | `38.544 GiB` | **`3.970 GiB`** | **`−89.7%`** (`9.7×` smaller) |
-| **Peak GPU Memory Reserved** | `41.773 GiB` | **`9.250 GiB`** | **`−77.9%`** |
+| **Peak GPU Memory Reserved (Headline)** | `41.773 GiB` | **`9.250 GiB`** | **`−77.9%`** (**−78%**) |
+| **Peak GPU Memory Allocated** *(default pool only; omits CUDA-graph private pool)* | `38.544 GiB` | `3.970 GiB` | *(see note below)* |
 | **Correctness Gate** (`bench.py check --final`) | Reference (`3406/3406` bitwise `N0`) | **`PASS`** (measured `N1` / logical `N2`, `equivalent`) | **0 exact failures; max `\|z\| = 1.08σ`** (`< 4.0σ`) |
 | **Switches-Off Equivalence** (`config: null`) | Reference | **`PASS` (`N0`)** | **`3406 / 3406` bitwise identical** |
 
@@ -24,6 +24,7 @@ Workload: **M3D-CLIP 3D CT-report contrastive pretraining** (`198.1M` params: 12
 - **Precision tier & diagnostic violations note**:
   - The judge's measured tier is `N1`, while enabling `M3D_VIT_BF16_RESIDUAL=1` and `M3D_BERT_BF16_RESIDUAL=1` (keeping residual streams in BF16 while LayerNorm internal statistics, master weights, and AdamW state remain FP32) is logically a **Tier N2** precision change, validated by Gate 3 statistical trajectory equivalence.
   - Because `rba/task/thresholds.json` was calibrated on the bitwise-identical `N0` baseline (zero baseline noise floor), BF16 residual rounding produces `368` diagnostic-only tensor threshold exceedances in Gate 2 (mostly in `language_encoder.encoder`; `loss/loss` relative difference is `0.047%`, `exact_failures = 0`), while all 5 Gate 3 trajectory endpoints stay within `0.01–1.08σ` (`< 4.0σ`).
+- **Memory measurement note**: Under `M3D_COMPILE_VIT=reduce-overhead` (CUDA Graphs), PyTorch's `max_memory_allocated()` (`3.970 GiB`) omits activations retained inside the private CUDA-graph memory pool after peak stats are reset. Actual GPU memory footprint is accurately captured by **peak reserved memory: `41.77 → 9.25 GiB` (−77.9% / −78%)**, which we report as our headline memory metric.
 - **Minimal, clean diff**: Only 2 upstream files modified (`LaMed/src/model/CLIP.py`, `LaMed/src/model/multimodal_encoder/vit.py`; `+405 / −7` lines), all gated behind off-by-default `M3D_*` flags. Public `encode_image()` and `encode_text()` inference methods are untouched.
 
 ---
@@ -43,7 +44,7 @@ Full experiment log and 9 closed/negative directions: [`rba/WORK_LOG.md`](rba/WO
 5. **Inductor Coordinate-Descent Tuning (`M3D_INDUCTOR_TUNE=coord`, R5 → `4.26×`)**:
    - Enabled `epilogue_fusion`, `aggressive_fusion`, and `coordinate_descent_tuning` after verifying hardware roofline saturation across 9 negative probes (`~103 ms/iter` steady state, `~240 TFLOP/s` BF16 GEMMs + 11.5 ms frozen AdamW/clip_grad + 30.4 ms ViT FlashAttention-2).
 
-| Round | Commit | Switch Added | Step Time (ms/iter) | Speedup | Peak Mem (GiB) | Status |
+| Round | Commit | Switch Added | Step Time (ms/iter) | Speedup | Peak Alloc Mem (GiB)\* | Status |
 |---:|---|---|---:|---:|---:|---|
 | 0 | `63e7200` | *(baseline)* | `437.21` | `1.0000×` | `38.544` | Frozen ref (`3406/3406` N0) |
 | 1 | `e964572` | `M3D_VIT_SDPA=1` | `139.71` | `3.1295×` | `9.509` | PASS (`N1`, max `2.31σ`) |
@@ -51,7 +52,9 @@ Full experiment log and 9 closed/negative directions: [`rba/WORK_LOG.md`](rba/WO
 | 3 | `d408570` | `+ M3D_COMPILE_VIT=reduce-overhead, M3D_BERT_FAST=1, M3D_COMPILE_BERT_REGIONS=default, M3D_*_BF16_RESIDUAL=1` | `113.33` | `3.8579×` | `3.971` | PASS (`N2`, max `1.95σ`) |
 | 4 | `ff5ea8d` | `+ M3D_BERT_CUDNN=1, M3D_BERT_FUSED_LN_QKV=1, M3D_DUAL_STREAM=1` | `104.18` | `4.1969×` | `3.968` | PASS (`N2`, max `1.95σ`) |
 | 5 | `ff5ea8d` | `+ M3D_INDUCTOR_TUNE=coord` | `103.30` | `4.2323×` | `3.970` | PASS (`N2`, max `2.73σ`) |
-| **Final** | **`ff5ea8d`** | **External Sandwich (`ref_a → cand → ref_b`)** | **`102.89`** vs `438.27` | **`4.2597×`** | **`3.970`** | **`PASS` (max `1.08σ`)** |
+| **Final** | **`ff5ea8d`** | **External Sandwich (`ref_a → cand → ref_b`)** | **`102.89`** vs `438.27` | **`4.2597×`** | **`3.970` (`9.250` reserved)** | **`PASS` (max `1.08σ`)** |
+
+\* Rounds 3–5 enable CUDA Graphs (`reduce-overhead`); `max_memory_allocated` excludes the private CUDA-graph pool. True headline footprint is **peak reserved memory: `41.77 → 9.25 GiB` (−77.9%)**.
 
 ---
 
@@ -78,8 +81,8 @@ Full experiment log and 9 closed/negative directions: [`rba/WORK_LOG.md`](rba/WO
 | `step_delta_norm_late` (`[25, 40]`) | `6.06e-2` | `-5.32e-2` | `-0.88σ` | `within` |
 | `param_shift_late` (`[30, 40]`) | `2.16e-1` | `-7.00e-2` | `-0.32σ` | `within` |
 
-### 3. End-to-End 20-Epoch Validation ([`rba/results/e2e_summary.json`](rba/results/e2e_summary.json))
-Full 20-epoch sandwich run (`ref_a → opt → ref_b`, 172 steps/epoch × 20 = 3,440 steps, `bs=8`, `drop_last=True`, BF16, AdamW `lr=1e-4` cosine + 3% warmup) on the real M3D-Cap `ct_quizze_06` subset (`1,379` train / `158` val) on 1× A800-80GB. Every saved checkpoint is evaluated in a clean subprocess with **all `M3D_*` flags disabled** via unmodified upstream `encode_image()` / `encode_text()` on all 158 validation scans:
+### 3. End-to-End 20-Epoch Throughput & Checkpoint Compatibility Run ([`rba/results/e2e_summary.json`](rba/results/e2e_summary.json))
+Full 20-epoch sandwich run (`ref_a → opt → ref_b`, 172 steps/epoch × 20 = 3,440 steps, `bs=8`, `drop_last=True`, BF16, AdamW `lr=1e-4` cosine + 3% warmup) on the committed M3D-Cap `ct_quizze_06` subset ([`rba/data/M3D_Cap_subset.json`](rba/data/M3D_Cap_subset.json): `1,379` train / `158` val) on 1× A800-80GB. Every saved checkpoint is loaded and evaluated in a clean subprocess with **all `M3D_*` flags disabled** via unmodified upstream `encode_image()` / `encode_text()` on all 158 validation scans:
 
 | Arm | Seed | Total 20-ep Train Wall | Epoch 0 (w/ compile) | Steady Epoch (`ep 2–19`) | Peak GPU Mem | Final Train Loss | Upstream Val Loss (`bs=8`) | Val `bs=8` Top-1 Acc | Val `158×158` `IR@5` / `TR@5` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -87,8 +90,8 @@ Full 20-epoch sandwich run (`ref_a → opt → ref_b`, 172 steps/epoch × 20 = 3
 | **`opt` (`r5_coord.json`)** | **42** | **`696.2s` (`2.19×`)** | `351.9s` *(cold Inductor coord)* | **`18.12s` (`4.222×`, `105.3 ms/it`)** | **`8.40 GiB` (`−78.2%`)** | **`2.0789`** | **`2.0684`** | **`13.29%`** | **`3.80%` / `3.16%`** |
 | `ref_b` (upstream BF16) | 43 | `1528.7s` | `75.8s` | `76.54s` (`445.0 ms/it`) | `38.54 GiB` | `2.0783` | `2.0685` | `12.66%` | `3.16%` / `3.16%` |
 
-- **Speedup**: Steady-state E2E epoch speedup is **`4.222×`** (`76.494s → 18.118s/epoch`, reference arm spread `0.12%`), closely matching the frozen judge's `4.2597×`. Even including the one-time `~334s` cold Inductor coordinate-descent compile in epoch 0, full 20-epoch wall time is **`2.195×`** faster (`1528.0s → 696.2s`), and amortizes toward `~4.2×` over upstream's 100-epoch schedule.
-- **Convergence & upstream inference parity**: Upstream unmodified inference loads `opt`'s checkpoint cleanly and matches `ref_a`/`ref_b` on validation InfoNCE loss (`2.0684` vs `2.0685`), `bs=8` Top-1 accuracy (`13.29%` vs `12.66%`), and full `158×158` retrieval recall (all three arms sit in early contrastive warm-up on this 1,379-scan subset at `bs=8`, near `ln(8) = 2.0794`).
+- **Speedup & 100-epoch amortization**: Steady-state E2E epoch speedup is **`4.222×`** (`76.494s → 18.118s/epoch`, reference arm spread `0.12%`), closely matching the frozen judge's `4.2597×`. Including the one-time `~334s` cold Inductor coordinate-descent compile in epoch 0, whole 20-epoch wall time is **`2.195×`** faster (`1528.0s → 696.2s`), and on this 1,379-scan subset amortizes to **`3.57×`** over upstream's 100-epoch schedule (`100 × 76.49s / (351.9s + 99 × 18.12s)`).
+- **Scope note (throughput & checkpoint compatibility only — not a convergence claim)**: At `bs=8` and `lr=1e-4` on this 1,379-scan subset, both upstream (`ref_a`/`ref_b`) and `opt` finish 20 epochs at chance-level validation InfoNCE loss (`2.068517` vs `2.068418`, near `ln(8) = 2.0794`). Accordingly, this 20-epoch run verifies end-to-end training throughput, memory savings, and clean checkpoint loading by unmodified upstream `encode_image()` / `encode_text()`, **not** downstream retrieval convergence; numerical equivalence is established by the frozen Gate 2/3 judge (`max |z| = 1.08σ`) and `3406/3406` N0 switches-off parity.
 
 ---
 
@@ -97,7 +100,7 @@ Full 20-epoch sandwich run (`ref_a → opt → ref_b`, 172 steps/epoch × 20 = 3
 ### 1. Environment, Weights & Data
 1. Install Python `3.11`, PyTorch `2.8.0+cu128`, `triton==3.4.0`, `monai==1.3.2`, `transformers==4.44.2`, `numpy==1.26.4`, `pandas==2.2.3`, `nibabel==5.3.2`, `einops==0.8.2`, `safetensors` into `$ASSETS/env`.
 2. Download public `google-bert/bert-base-uncased` to `$ASSETS/models/bert-base-uncased/`.
-3. Download `ct_quizze_06.zip` from public `M3D-Cap` (ModelScope / HuggingFace) and preprocess with upstream `Data/process/m3d_cap_data_prepare.py` into `$ASSETS/data/M3D_Cap_npy/ct_quizze/` and `$ASSETS/data/M3D_Cap/M3D_Cap_subset.json` (`1,379` train / `158` val scans).
+3. Download `ct_quizze_06.zip` from public `M3D-Cap` (ModelScope / HuggingFace) and preprocess with upstream `Data/process/m3d_cap_data_prepare.py` into `$ASSETS/data/M3D_Cap_npy/ct_quizze/`. The exact split file (`1,379` train / `158` val scans) is committed at [`rba/data/M3D_Cap_subset.json`](rba/data/M3D_Cap_subset.json) (automatically installed into `$ASSETS/data/M3D_Cap/M3D_Cap_subset.json` by `scripts/reproduce.sh` if missing).
 
 ### 2. Run the Frozen RBA Judge
 ```bash
@@ -117,7 +120,7 @@ M3D_VIT_SDPA=1 M3D_CLS_PRUNE=1 M3D_COMPILE_VIT=reduce-overhead \
 M3D_BERT_FAST=1 M3D_BERT_CUDNN=1 M3D_BERT_FUSED_LN_QKV=1 \
 M3D_DUAL_STREAM=1 M3D_INDUCTOR_TUNE=coord M3D_COMPILE_BERT_REGIONS=default \
 M3D_VIT_BF16_RESIDUAL=1 M3D_BERT_BF16_RESIDUAL=1 \
-bash LaMed/script/train_clip_base.sh
+bash LaMed/script/train_clip.sh
 ```
 
 ### 4. Repository Layout
@@ -133,6 +136,7 @@ Faster-M3D-CLIP/
 │   ├── task/                      # Frozen baseline calibration, reference records & 6-seed trajectories
 │   ├── formulation/               # 7 acceptance controls, traj_loo.json, and variant/control trajectories
 │   ├── configs/                   # Per-round verified switch configs (final: r5_coord.json)
+│   ├── data/M3D_Cap_subset.json   # Exact ct_quizze_06 train/val split (1,379 train / 158 val)
 │   ├── results/                   # Final sandwich check.json + final_check_run/ recordings
 │   ├── GOAL.md                    # Frozen optimization task specification
 │   ├── WORK_LOG.md                # Complete 5-round optimization log
